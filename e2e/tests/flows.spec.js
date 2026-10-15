@@ -1,4 +1,4 @@
-import { ADMIN } from "../support/env.js";
+import { ADMIN, API_URL } from "../support/env.js";
 import {
   apiRequests,
   captura,
@@ -8,6 +8,7 @@ import {
   withToken,
 } from "../support/fixtures.js";
 import { textoDelPdf } from "../support/pdf.js";
+import { crearPsicologo, login } from "../support/seed.js";
 
 const UUID_V4 =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -297,5 +298,135 @@ test.describe("Flujos principales", () => {
       expect(texto).toContain("Pregunta segura");
       expect(texto).not.toContain("onerror");
     });
+  });
+
+  test("solo el administrador elimina psicólogos y la eliminación cierra su sesión", async ({
+    page,
+    context,
+    api,
+    adminToken,
+    candidateToken,
+  }) => {
+    // Its own psychologists, so the seeded one stays for the other tests.
+    const elena = {
+      documento: "62223333",
+      password: "ElenaE2E#2026",
+      nombre: "Elena",
+      primer_apellido: "Eliminable",
+      segundo_apellido: "Prueba",
+    };
+    const mario = {
+      documento: "63334444",
+      password: "MarioE2E#2026",
+      nombre: "Mario",
+      primer_apellido: "Retirado",
+      segundo_apellido: "Prueba",
+    };
+    const elenaId = await crearPsicologo(api, adminToken, elena);
+    const marioId = await crearPsicologo(api, adminToken, mario);
+    const tokenElena = await login(api, elena.documento, elena.password);
+    const conToken = (token) => ({
+      headers: { Authorization: `Bearer ${token}` },
+    });
+
+    await test.step("la API no deja eliminar psicólogos a quien no es administrador", async () => {
+      const psicologo = await api.delete(
+        `/psicologos/${elenaId}`,
+        conToken(tokenElena),
+      );
+      const postulante = await api.delete(
+        `/psicologos/${elenaId}`,
+        conToken(candidateToken),
+      );
+      // Her token still works: the 403 comes from the role, not the session.
+      const sesion = await api.get("/evaluaciones", conToken(tokenElena));
+      await nota(
+        "Respuestas de la API",
+        [
+          `DELETE /psicologos/{id} con token de psicólogo: ${psicologo.status()}`,
+          `DELETE /psicologos/{id} con token de postulante: ${postulante.status()}`,
+          `GET /evaluaciones con el token del psicólogo: ${sesion.status()}`,
+        ].join("\n"),
+      );
+      expect(psicologo.status()).toBe(403);
+      expect(postulante.status()).toBe(403);
+      expect(sesion.status()).toBe(200);
+    });
+
+    await withToken(context, adminToken);
+    const eliminaciones = [];
+    page.on("request", (req) => {
+      if (req.method() === "DELETE") eliminaciones.push(req.url());
+    });
+    const dialogo = page.getByRole("dialog");
+    const filaElena = page
+      .getByRole("row")
+      .filter({ hasText: "Elena Eliminable Prueba" });
+
+    await test.step("cancelar la confirmación no elimina nada", async () => {
+      await page.goto("/admin/dashboard/psicologo");
+      await filaElena.getByRole("button", { name: "Eliminar" }).click();
+      await expect(dialogo).toContainText(
+        "Elena Eliminable Prueba (DNI 62223333)",
+      );
+      await captura(page, "Confirmación antes de eliminar");
+      await dialogo.getByRole("button", { name: "Cancelar" }).click();
+      await expect(dialogo).toBeHidden();
+      await expect(filaElena).toBeVisible();
+      expect(eliminaciones).toEqual([]);
+    });
+
+    await test.step("al confirmar, el psicólogo sale de la lista", async () => {
+      await filaElena.getByRole("button", { name: "Eliminar" }).click();
+      const respuesta = page.waitForResponse(
+        (res) => res.request().method() === "DELETE",
+      );
+      await dialogo
+        .getByRole("button", { name: "Eliminar", exact: true })
+        .click();
+      expect((await respuesta).status()).toBe(204);
+      await expect(dialogo).toContainText(
+        "El psicólogo se ha eliminado correctamente.",
+      );
+      await dialogo.getByRole("button", { name: "Aceptar" }).click();
+      await expect(filaElena).toHaveCount(0);
+      expect(eliminaciones).toEqual([`${API_URL}/psicologos/${elenaId}`]);
+    });
+    await captura(page, "Lista sin el psicólogo eliminado");
+
+    await test.step("su sesión se cerró y ya no puede iniciar sesión", async () => {
+      const sesion = await api.get("/evaluaciones", conToken(tokenElena));
+      const ingreso = await api.post("/login", {
+        data: { documento: elena.documento, password: elena.password },
+      });
+      await nota(
+        "Respuestas de la API tras eliminarlo",
+        [
+          `GET /evaluaciones con su token: ${sesion.status()}`,
+          `POST /login con su contraseña: ${ingreso.status()}`,
+        ].join("\n"),
+      );
+      expect(sesion.status()).toBe(401);
+      expect(ingreso.status()).toBe(401);
+    });
+
+    await test.step("si ya lo eliminó otro administrador, muestra el error de la API y quita la fila", async () => {
+      const filaMario = page
+        .getByRole("row")
+        .filter({ hasText: "Mario Retirado Prueba" });
+      await expect(filaMario).toBeVisible();
+      const previa = await api.delete(
+        `/psicologos/${marioId}`,
+        conToken(adminToken),
+      );
+      expect(previa.status()).toBe(204);
+      await filaMario.getByRole("button", { name: "Eliminar" }).click();
+      await dialogo
+        .getByRole("button", { name: "Eliminar", exact: true })
+        .click();
+      await expect(page.getByText("Psicologo no encontrado")).toBeVisible();
+      await expect(filaMario).toHaveCount(0);
+    });
+    await captura(page, "El psicólogo ya no existía: error de la API");
   });
 });

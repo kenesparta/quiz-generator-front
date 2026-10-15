@@ -28,9 +28,11 @@ interface UsePsicologoReturn {
   psicologos: PsicologoListItem[];
   isLoading: boolean;
   isCreating: boolean;
+  isDeleting: boolean;
   error: string | null;
   clearError: () => void;
   createPsicologo: (data: CreatePsicologoRequest) => Promise<boolean>;
+  deletePsicologo: (id: string) => Promise<boolean>;
   refetch: () => Promise<void>;
 }
 
@@ -38,6 +40,7 @@ export const usePsicologo = (): UsePsicologoReturn => {
   const [psicologos, setPsicologos] = useState<PsicologoListItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isCreating, setIsCreating] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const fetchPsicologos = useCallback(async (): Promise<void> => {
@@ -116,6 +119,45 @@ export const usePsicologo = (): UsePsicologoReturn => {
     }
   };
 
+  const deletePsicologo = async (id: string): Promise<boolean> => {
+    setIsDeleting(true);
+    setError(null);
+
+    try {
+      const token = localStorage.getItem("token");
+      const response = await fetch(
+        `${BASE_URL}/psicologos/${encodeURIComponent(id)}`,
+        {
+          method: "DELETE",
+          headers: {
+            ...(token && { Authorization: `Bearer ${token}` }),
+          },
+        },
+      );
+
+      if (!response.ok) {
+        handleUnauthorized(response);
+        const errorData = await response.json().catch(() => ({}));
+        setError(errorData.error || "Error al eliminar el psicólogo");
+        // 404: it was already deleted (another tab or admin), so the row is stale.
+        if (response.status === 404) {
+          setPsicologos((prev) => prev.filter((p) => p.id !== id));
+        }
+        return false;
+      }
+
+      setPsicologos((prev) => prev.filter((p) => p.id !== id));
+      return true;
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Error al eliminar el psicólogo",
+      );
+      return false;
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
   useEffect(() => {
     void fetchPsicologos();
   }, [fetchPsicologos]);
@@ -124,9 +166,11 @@ export const usePsicologo = (): UsePsicologoReturn => {
     psicologos,
     isLoading,
     isCreating,
+    isDeleting,
     error,
     clearError: () => setError(null),
     createPsicologo,
+    deletePsicologo,
     refetch: fetchPsicologos,
   };
 };

@@ -74,6 +74,17 @@ export const login = async (api, documento, password) => {
   return (await response.json()).token;
 };
 
+/** Registers a psychologist (with the given password) and returns its id. */
+export const crearPsicologo = async (api, token, psicologo) => {
+  const id = randomUUID();
+  await call(api, "POST", `/psicologos/${id}`, token, {
+    ...psicologo,
+    especialidad: "Clínica",
+    colegiatura: "CPP-123",
+  });
+  return id;
+};
+
 /** Creates the exam, evaluation and users the tests rely on. */
 export const seedData = async (api) => {
   const token = await login(api, ADMIN.documento, ADMIN.password);
@@ -125,11 +136,7 @@ export const seedData = async (api) => {
   await call(api, "POST", `/evaluaciones/${evaluacionId}/respuestas`, token, {
     postulante_id: postulanteId,
   });
-  await call(api, "POST", `/psicologos/${randomUUID()}`, token, {
-    ...PSICOLOGO,
-    especialidad: "Clínica",
-    colegiatura: "CPP-123",
-  });
+  await crearPsicologo(api, token, PSICOLOGO);
 
   return { examenId, evaluacionId, postulanteId };
 };

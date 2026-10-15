@@ -1,6 +1,6 @@
 # Pruebas end-to-end (Playwright)
 
-12 pruebas de seguridad y de los flujos principales que corren contra el frontend
+13 pruebas de seguridad y de los flujos principales que corren contra el frontend
 real (build de producción) y el backend real (`../quiz-generator`), con MongoDB y
 Redis temporales en Docker. Cada ejecución genera un informe PDF con evidencias.
 

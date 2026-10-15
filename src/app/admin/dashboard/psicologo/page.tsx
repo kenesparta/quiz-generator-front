@@ -6,7 +6,10 @@ import { PsicologoForm } from "@/components/admin/psicologo/PsicologoForm";
 import { PsicologoTable } from "@/components/admin/psicologo/PsicologoTable";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { usePsicologo } from "@/hooks/admin/usePsicologo";
-import type { CreatePsicologoRequest } from "@/types/psicologo";
+import type {
+  CreatePsicologoRequest,
+  PsicologoListItem,
+} from "@/types/psicologo";
 import { getRolFromJWT } from "@/utils/jwt";
 
 const emptyFormData: CreatePsicologoRequest = {
@@ -26,13 +29,20 @@ export default function PsicologoPage() {
     psicologos,
     isLoading,
     isCreating,
+    isDeleting,
     error,
     createPsicologo,
+    deletePsicologo,
     clearError,
   } = usePsicologo();
   const [showForm, setShowForm] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [successDialog, setSuccessDialog] = useState(false);
+  const [psicologoAEliminar, setPsicologoAEliminar] =
+    useState<PsicologoListItem | null>(null);
+  const [successDialog, setSuccessDialog] = useState<{
+    title: string;
+    message: string;
+  } | null>(null);
   const [formData, setFormData] = useState<CreatePsicologoRequest>({
     ...emptyFormData,
   });
@@ -66,9 +76,24 @@ export default function PsicologoPage() {
     e.preventDefault();
     const ok = await createPsicologo(formData);
     if (ok) {
-      setSuccessDialog(true);
+      setSuccessDialog({
+        title: "Psicólogo registrado",
+        message: "El psicólogo se ha creado correctamente.",
+      });
       setShowForm(false);
       setFormData({ ...emptyFormData });
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!psicologoAEliminar) return;
+    const { id } = psicologoAEliminar;
+    setPsicologoAEliminar(null);
+    if (await deletePsicologo(id)) {
+      setSuccessDialog({
+        title: "Psicólogo eliminado",
+        message: "El psicólogo se ha eliminado correctamente.",
+      });
     }
   };
 
@@ -94,7 +119,8 @@ export default function PsicologoPage() {
             Psicólogos
           </h1>
           <p className="text-sm text-(--text-tertiary) mt-1">
-            Solo los administradores pueden registrar y listar psicólogos.
+            Solo los administradores pueden registrar, listar y eliminar
+            psicólogos.
           </p>
         </div>
         <button
@@ -151,7 +177,9 @@ export default function PsicologoPage() {
         <PsicologoTable
           psicologos={psicologos}
           searchQuery={searchQuery}
+          isDeleting={isDeleting}
           onSearchChange={setSearchQuery}
+          onDelete={setPsicologoAEliminar}
         />
       )}
 
@@ -165,14 +193,29 @@ export default function PsicologoPage() {
       />
 
       <ConfirmDialog
-        open={successDialog}
-        title="Psicólogo registrado"
-        message="El psicólogo se ha creado correctamente."
+        open={psicologoAEliminar !== null}
+        title="Eliminar psicólogo"
+        message={
+          psicologoAEliminar
+            ? `Se eliminará a ${psicologoAEliminar.nombre} ${psicologoAEliminar.primer_apellido} ${psicologoAEliminar.segundo_apellido} (DNI ${psicologoAEliminar.documento}) de forma definitiva y se cerrará su sesión. Los informes de las revisiones que calificó ya no mostrarán su nombre ni su colegiatura.`
+            : ""
+        }
+        variant="danger"
+        confirmLabel="Eliminar"
+        cancelLabel="Cancelar"
+        onConfirm={() => void handleConfirmDelete()}
+        onCancel={() => setPsicologoAEliminar(null)}
+      />
+
+      <ConfirmDialog
+        open={successDialog !== null}
+        title={successDialog?.title ?? ""}
+        message={successDialog?.message ?? ""}
         variant="success"
         confirmLabel="Aceptar"
         cancelLabel=""
-        onConfirm={() => setSuccessDialog(false)}
-        onCancel={() => setSuccessDialog(false)}
+        onConfirm={() => setSuccessDialog(null)}
+        onCancel={() => setSuccessDialog(null)}
       />
     </div>
   );
