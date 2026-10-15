@@ -101,14 +101,17 @@ export const nota = async (nombre, texto) => {
   await test.info().attach(nombre, { body: texto, contentType: "text/plain" });
 };
 
-/** Unsigned JWT whose `exp` is in the past; the UI must treat it as absent. */
-export const jwtVencido = (rol) => {
+const jwtSinFirma = (rol, exp) => {
   const parte = (data) =>
     Buffer.from(JSON.stringify(data)).toString("base64url");
-  const payload = {
-    sub: crypto.randomUUID(),
-    rol,
-    exp: Math.floor(Date.now() / 1000) - 60,
-  };
+  const payload = { sub: crypto.randomUUID(), rol, exp };
   return `${parte({ alg: "HS256", typ: "JWT" })}.${parte(payload)}.firma-invalida`;
 };
+
+/** Unsigned JWT whose `exp` is in the past; the UI must treat it as absent. */
+export const jwtVencido = (rol) =>
+  jwtSinFirma(rol, Math.floor(Date.now() / 1000) - 60);
+
+/** Unexpired JWT with a forged signature: the UI lets it in, the API answers 401. */
+export const jwtFalsificado = (rol) =>
+  jwtSinFirma(rol, Math.floor(Date.now() / 1000) + 3600);

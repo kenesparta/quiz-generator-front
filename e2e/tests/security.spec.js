@@ -3,6 +3,7 @@ import {
   apiRequests,
   captura,
   expect,
+  jwtFalsificado,
   jwtVencido,
   nota,
   test,
@@ -93,6 +94,39 @@ test.describe("Seguridad", () => {
     await withToken(context, jwtVencido("admin"));
     await page.goto("/admin/dashboard/evaluacion");
     await expect(page).toHaveURL("/admin/login");
+  });
+
+  test("si la API rechaza la sesión, cada usuario vuelve a su propio login", async ({
+    page,
+  }) => {
+    for (const [rol, pagina, login] of [
+      ["psicologo", "/admin/dashboard/evaluacion", "/admin/login"],
+      ["postulante", "/evaluacion", "/login"],
+    ]) {
+      await test.step(`${rol}: ${pagina} lleva a ${login}`, async () => {
+        // Stored once instead of with withToken: an init script would put it
+        // back after the redirect.
+        await page.goto("/");
+        await page.evaluate(
+          (token) => localStorage.setItem("token", token),
+          jwtFalsificado(rol),
+        );
+        const rechazo = page.waitForResponse(
+          (res) => res.url().startsWith(API_URL) && res.status() === 401,
+        );
+        // The redirect can start before the page finishes loading.
+        await page.goto(pagina, { waitUntil: "commit" });
+        const respuesta = await rechazo;
+        await expect(page).toHaveURL(login);
+        await nota(
+          `Sesión rechazada (${rol})`,
+          `${respuesta.request().method()} ${respuesta.url()} -> 401\nRedirige a ${page.url()}`,
+        );
+        expect(
+          await page.evaluate(() => localStorage.getItem("token")),
+        ).toBeNull();
+      });
+    }
   });
 
   test("un parámetro de ruta manipulado no sale de /respuestas/", async ({
