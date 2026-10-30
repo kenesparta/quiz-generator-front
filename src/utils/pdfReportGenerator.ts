@@ -4,6 +4,7 @@ import jsPDF from "jspdf";
 import { BASE_URL } from "@/config/api";
 import type { EvaluationResponse } from "@/types/evaluacion";
 import { formatFecha } from "@/utils/date";
+import { nombreDeEtiqueta, puntosPorEtiqueta } from "@/utils/puntos";
 
 const CLINIC_NAME = "Policlínico Wari SAC";
 
@@ -351,11 +352,13 @@ const createPDF = async (
     doc.setFontSize(10);
     doc.setFont(fontFamily, "bold");
     doc.setTextColor(41, 65, 114);
-    doc.text(
-      `Puntaje del examen: ${exam.puntos_obtenidos}`,
-      margin + 5,
-      yPosition + 6,
-    );
+    const puntaje = puntosPorEtiqueta(exam.preguntas)
+      .map(({ etiqueta, puntos }) => {
+        const nombre = nombreDeEtiqueta(etiqueta);
+        return nombre ? `${nombre}: ${puntos}` : `${puntos}`;
+      })
+      .join(" | ");
+    doc.text(`Puntaje del examen: ${puntaje}`, margin + 5, yPosition + 6);
     doc.setTextColor(0, 0, 0);
     yPosition += 14;
 

@@ -1,6 +1,7 @@
 "use client";
 
 import type { Exam } from "@/types/evaluacion";
+import { nombreDeEtiqueta, puntosPorEtiqueta } from "@/utils/puntos";
 import { QuestionCard } from "./QuestionCard";
 
 interface ExamSectionProps {
@@ -45,15 +46,22 @@ export const ExamSection = ({
           <h2 className="text-xl font-bold">
             {examNumber}. {exam.titulo}
           </h2>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center justify-end gap-3">
             <span className="bg-(--primary) text-white px-3 py-1 rounded-full text-sm font-semibold">
               {answeredQuestions}/{totalQuestions}
             </span>
-            {disabled && (
-              <span className="bg-white text-(--sidebar-bg) px-4 py-1.5 rounded-full text-sm font-bold">
-                {exam.puntos_obtenidos} pts
-              </span>
-            )}
+            {disabled &&
+              puntosPorEtiqueta(exam.preguntas).map(({ etiqueta, puntos }) => {
+                const nombre = nombreDeEtiqueta(etiqueta);
+                return (
+                  <span
+                    key={etiqueta}
+                    className="bg-white text-(--sidebar-bg) px-4 py-1.5 rounded-full text-sm font-bold"
+                  >
+                    {nombre ? `${nombre}: ${puntos}` : puntos} pts
+                  </span>
+                );
+              })}
           </div>
         </div>
 

@@ -2,6 +2,7 @@
 
 import Markdown from "react-markdown";
 import type { Question } from "@/types/evaluacion";
+import { nombreDeEtiqueta } from "@/utils/puntos";
 
 // The API rejects longer answers (MAX_CARACTERES_RESPUESTA in the backend).
 const MAX_CARACTERES_RESPUESTA = 2000;
@@ -76,6 +77,7 @@ export const QuestionCard = ({
   };
 
   const isAnswered = response.length > 0 && response[0] !== "";
+  const nombreEtiqueta = nombreDeEtiqueta(question.etiqueta);
 
   return (
     <div
@@ -131,7 +133,12 @@ export const QuestionCard = ({
 
       {/* Footer */}
       {disabled && (
-        <div className="mt-4 flex justify-end">
+        <div className="mt-4 flex items-center justify-end gap-2">
+          {nombreEtiqueta && (
+            <span className="text-xs font-medium text-(--primary) border border-(--primary) px-2 py-0.5 rounded-md">
+              {nombreEtiqueta}
+            </span>
+          )}
           <span className="bg-(--primary) text-white px-4 py-1.5 rounded-full text-sm font-bold shadow-sm">
             {question.puntos} pts
           </span>
