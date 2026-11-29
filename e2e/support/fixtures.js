@@ -35,6 +35,13 @@ export const test = base.extend({
     { scope: "worker" },
   ],
 
+  psychologistToken: [
+    async ({ api }, use) => {
+      await use(await login(api, PSICOLOGO.documento, PSICOLOGO.password));
+    },
+    { scope: "worker" },
+  ],
+
   candidateToken: [
     async ({ api }, use) => {
       await use(await login(api, POSTULANTE.documento, POSTULANTE.password));

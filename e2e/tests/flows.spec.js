@@ -243,10 +243,10 @@ test.describe("Flujos principales", () => {
   test("la revisión y el informe PDF no ejecutan el HTML de la pregunta", async ({
     page,
     context,
-    adminToken,
+    psychologistToken,
     seed,
   }, testInfo) => {
-    await withToken(context, adminToken);
+    await withToken(context, psychologistToken);
 
     await test.step("abre la revisión del postulante", async () => {
       await page.goto("/admin/dashboard/revision");
@@ -428,5 +428,180 @@ test.describe("Flujos principales", () => {
       await expect(filaMario).toHaveCount(0);
     });
     await captura(page, "El psicólogo ya no existía: error de la API");
+  });
+
+  test("solo el administrador edita psicólogos desde el panel y cambiar su contraseña cierra su sesión", async ({
+    page,
+    context,
+    api,
+    adminToken,
+    candidateToken,
+    seed,
+  }) => {
+    const lucia = {
+      documento: "64445555",
+      password: "LuciaE2E#2026",
+      nombre: "Lucía",
+      primer_apellido: "Editable",
+      segundo_apellido: "Prueba",
+    };
+    const luciaId = await crearPsicologo(api, adminToken, lucia);
+    const tokenLucia = await login(api, lucia.documento, lucia.password);
+    const conToken = (token) => ({
+      headers: { Authorization: `Bearer ${token}` },
+    });
+
+    await test.step("ni psicólogo ni postulante pueden crear o editar psicólogos por API", async () => {
+      const cuerpoEdicion = {
+        nombre: "Intento",
+        primer_apellido: "No",
+        segundo_apellido: "Autorizado",
+        documento: lucia.documento,
+        especialidad: "Clínica",
+        colegiatura: "CPP-000",
+      };
+      const putPsicologo = await api.put(`/psicologos/${luciaId}`, {
+        ...conToken(tokenLucia),
+        data: cuerpoEdicion,
+      });
+      const putPostulante = await api.put(`/psicologos/${luciaId}`, {
+        ...conToken(candidateToken),
+        data: cuerpoEdicion,
+      });
+      const postPsicologo = await api.post(
+        "/psicologos/88888888-e5f6-7890-abcd-ef1234567890",
+        {
+          ...conToken(tokenLucia),
+          data: {
+            ...cuerpoEdicion,
+            documento: "65556666",
+            password: "OtraClave#2026",
+          },
+        },
+      );
+      await nota(
+        "Bloqueo RBAC fuera de administración",
+        [
+          `PUT /psicologos/{id} con token de psicólogo: ${putPsicologo.status()}`,
+          `PUT /psicologos/{id} con token de postulante: ${putPostulante.status()}`,
+          `POST /psicologos/{id} con token de psicólogo: ${postPsicologo.status()}`,
+        ].join("\n"),
+      );
+      expect(putPsicologo.status()).toBe(403);
+      expect(putPostulante.status()).toBe(403);
+      expect(postPsicologo.status()).toBe(403);
+    });
+
+    await withToken(context, adminToken);
+    const dialogo = page.getByRole("dialog");
+
+    await test.step("valida DNI de 8 dígitos y conflicto de DNI duplicado en el modal de edición", async () => {
+      await page.goto("/admin/dashboard/psicologo");
+      const filaLucia = page
+        .getByRole("row")
+        .filter({ hasText: "Lucía Editable Prueba" });
+      await filaLucia.getByRole("button", { name: "Editar" }).click();
+      await expect(
+        dialogo.getByRole("heading", { name: "Editar Psicólogo" }),
+      ).toBeVisible();
+      await expect(
+        dialogo.getByLabel("Documento *", { exact: true }),
+      ).toHaveValue(lucia.documento);
+
+      await dialogo.getByLabel("Documento *", { exact: true }).fill("1234567");
+      await expect(
+        dialogo.getByText("El DNI debe tener exactamente 8 dígitos numéricos."),
+      ).toBeVisible();
+      await expect(
+        dialogo.getByRole("button", { name: "Guardar Cambios" }),
+      ).toBeDisabled();
+
+      // DNI que ya pertenece al psicólogo sembrado -> 409 en la API
+      await dialogo
+        .getByLabel("Documento *", { exact: true })
+        .fill(seed.psicologo.documento);
+      await dialogo.getByRole("button", { name: "Guardar Cambios" }).click();
+      await expect(
+        dialogo.getByText("Ya existe un registro con ese id o documento"),
+      ).toBeVisible();
+      await captura(page, "Conflicto de DNI duplicado al editar psicólogo");
+    });
+
+    await test.step("edita el perfil sin cambiar contraseña y conserva su sesión activa", async () => {
+      await dialogo
+        .getByLabel("Documento *", { exact: true })
+        .fill(lucia.documento);
+      await dialogo.getByLabel("Nombre *", { exact: true }).fill("Lucía María");
+      await dialogo
+        .getByLabel("Especialidad *", { exact: true })
+        .fill("Neuropsicología");
+      await dialogo
+        .getByLabel("Colegiatura *", { exact: true })
+        .fill("CPP-888");
+      const peticionPut = page.waitForResponse(
+        (res) =>
+          res.request().method() === "PUT" &&
+          res.url() === `${API_URL}/psicologos/${luciaId}`,
+      );
+      await dialogo.getByRole("button", { name: "Guardar Cambios" }).click();
+      expect((await peticionPut).status()).toBe(200);
+      await expect(dialogo).toContainText(
+        "Los datos del psicólogo se han actualizado correctamente.",
+      );
+      await dialogo.getByRole("button", { name: "Aceptar" }).click();
+
+      const filaActualizada = page
+        .getByRole("row")
+        .filter({ hasText: "Lucía María Editable Prueba" });
+      await expect(filaActualizada).toContainText("Neuropsicología");
+      await expect(filaActualizada).toContainText("CPP-888");
+      await captura(page, "Psicólogo editado en la tabla");
+
+      const sesionSigueActiva = await api.get(
+        "/evaluaciones",
+        conToken(tokenLucia),
+      );
+      expect(sesionSigueActiva.status()).toBe(200);
+    });
+
+    await test.step("cambiar la contraseña desde la edición cierra su sesión activa", async () => {
+      const filaActualizada = page
+        .getByRole("row")
+        .filter({ hasText: "Lucía María Editable Prueba" });
+      await filaActualizada.getByRole("button", { name: "Editar" }).click();
+      await dialogo
+        .getByLabel("Nueva Contraseña (opcional)", { exact: true })
+        .fill("NuevaLucia#2026");
+      const peticionPut = page.waitForResponse(
+        (res) =>
+          res.request().method() === "PUT" &&
+          res.url() === `${API_URL}/psicologos/${luciaId}`,
+      );
+      await dialogo.getByRole("button", { name: "Guardar Cambios" }).click();
+      expect((await peticionPut).status()).toBe(200);
+      await dialogo.getByRole("button", { name: "Aceptar" }).click();
+
+      const sesionAnterior = await api.get(
+        "/evaluaciones",
+        conToken(tokenLucia),
+      );
+      const loginViejo = await api.post("/login", {
+        data: { documento: lucia.documento, password: lucia.password },
+      });
+      const loginNuevo = await api.post("/login", {
+        data: { documento: lucia.documento, password: "NuevaLucia#2026" },
+      });
+      await nota(
+        "Sesión y login tras cambio de contraseña",
+        [
+          `GET /evaluaciones con token anterior: ${sesionAnterior.status()}`,
+          `POST /login con contraseña anterior: ${loginViejo.status()}`,
+          `POST /login con contraseña nueva: ${loginNuevo.status()}`,
+        ].join("\n"),
+      );
+      expect(sesionAnterior.status()).toBe(401);
+      expect(loginViejo.status()).toBe(401);
+      expect(loginNuevo.status()).toBe(200);
+    });
   });
 });

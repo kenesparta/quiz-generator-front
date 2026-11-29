@@ -26,7 +26,7 @@ export const API_URL = `http://localhost:${API_PORT}`;
 // Non-default ports so a running development MongoDB/Redis is never touched.
 export const MONGO = {
   container: "qg-e2e-mongo",
-  image: "mongo:8.0",
+  image: process.env.E2E_MONGO_IMAGE ?? "mongo:8.0.38",
   port: Number(process.env.E2E_MONGO_PORT ?? 27118),
   user: "quizz",
 };

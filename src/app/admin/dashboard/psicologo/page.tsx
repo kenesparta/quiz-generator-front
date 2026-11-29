@@ -29,13 +29,16 @@ export default function PsicologoPage() {
     psicologos,
     isLoading,
     isCreating,
+    isUpdating,
     isDeleting,
     error,
     createPsicologo,
+    updatePsicologo,
     deletePsicologo,
     clearError,
   } = usePsicologo();
   const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [psicologoAEliminar, setPsicologoAEliminar] =
     useState<PsicologoListItem | null>(null);
@@ -66,14 +69,59 @@ export default function PsicologoPage() {
     }));
   };
 
+  const handleOpenCreate = () => {
+    clearError();
+    setEditingId(null);
+    setFormData({ ...emptyFormData });
+    setShowForm(true);
+  };
+
+  const handleOpenEdit = (psicologo: PsicologoListItem) => {
+    clearError();
+    setEditingId(psicologo.id);
+    setFormData({
+      documento: psicologo.documento,
+      nombre: psicologo.nombre,
+      primer_apellido: psicologo.primer_apellido,
+      segundo_apellido: psicologo.segundo_apellido,
+      especialidad: psicologo.especialidad,
+      colegiatura: psicologo.colegiatura,
+      password: "",
+    });
+    setShowForm(true);
+  };
+
   const handleCancel = () => {
     setShowForm(false);
+    setEditingId(null);
     setFormData({ ...emptyFormData });
     clearError();
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (editingId) {
+      const ok = await updatePsicologo(editingId, {
+        documento: formData.documento,
+        nombre: formData.nombre,
+        primer_apellido: formData.primer_apellido,
+        segundo_apellido: formData.segundo_apellido,
+        especialidad: formData.especialidad,
+        colegiatura: formData.colegiatura,
+        ...(formData.password ? { password: formData.password } : {}),
+      });
+      if (ok) {
+        setSuccessDialog({
+          title: "Psicólogo actualizado",
+          message: "Los datos del psicólogo se han actualizado correctamente.",
+        });
+        setShowForm(false);
+        setEditingId(null);
+        setFormData({ ...emptyFormData });
+      }
+      return;
+    }
+
     const ok = await createPsicologo(formData);
     if (ok) {
       setSuccessDialog({
@@ -119,13 +167,13 @@ export default function PsicologoPage() {
             Psicólogos
           </h1>
           <p className="text-sm text-(--text-tertiary) mt-1">
-            Solo los administradores pueden registrar, listar y eliminar
+            Solo los administradores pueden registrar, editar, listar y eliminar
             psicólogos.
           </p>
         </div>
         <button
           type="button"
-          onClick={() => setShowForm(true)}
+          onClick={handleOpenCreate}
           className="flex items-center gap-2 px-4 py-2 bg-(--primary) text-white rounded-md hover:bg-(--primary-dark) transition-colors text-sm font-medium cursor-pointer"
         >
           <svg
@@ -146,7 +194,7 @@ export default function PsicologoPage() {
         </button>
       </div>
 
-      {error && (
+      {!showForm && error && (
         <div className="flex items-center gap-2 bg-(--danger-light) border border-(--danger-border) text-(--danger) px-4 py-3 rounded-md mb-6 text-sm">
           <svg
             aria-hidden="true"
@@ -179,14 +227,17 @@ export default function PsicologoPage() {
           searchQuery={searchQuery}
           isDeleting={isDeleting}
           onSearchChange={setSearchQuery}
+          onEdit={handleOpenEdit}
           onDelete={setPsicologoAEliminar}
         />
       )}
 
       <PsicologoForm
         open={showForm}
+        isEditMode={editingId !== null}
         formData={formData}
-        isCreating={isCreating}
+        isSubmitting={isCreating || isUpdating}
+        error={error}
         onInputChange={handleInputChange}
         onSubmit={handleSubmit}
         onCancel={handleCancel}

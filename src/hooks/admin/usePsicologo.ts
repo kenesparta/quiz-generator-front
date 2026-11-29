@@ -5,6 +5,7 @@ import { BASE_URL, handleUnauthorized } from "@/config/api";
 import type {
   CreatePsicologoRequest,
   PsicologoListItem,
+  UpdatePsicologoRequest,
 } from "@/types/psicologo";
 import { generateUUID } from "@/utils/uuid";
 
@@ -16,7 +17,7 @@ interface PsicologoListResponseItem {
   documento: string;
   especialidad: string;
   colegiatura: string;
-  _links: { self: { href: string; method: string } };
+  _links: Record<string, { href: string; method: string }>;
 }
 
 interface PsicologoListResponse {
@@ -28,10 +29,15 @@ interface UsePsicologoReturn {
   psicologos: PsicologoListItem[];
   isLoading: boolean;
   isCreating: boolean;
+  isUpdating: boolean;
   isDeleting: boolean;
   error: string | null;
   clearError: () => void;
   createPsicologo: (data: CreatePsicologoRequest) => Promise<boolean>;
+  updatePsicologo: (
+    id: string,
+    data: UpdatePsicologoRequest,
+  ) => Promise<boolean>;
   deletePsicologo: (id: string) => Promise<boolean>;
   refetch: () => Promise<void>;
 }
@@ -40,6 +46,7 @@ export const usePsicologo = (): UsePsicologoReturn => {
   const [psicologos, setPsicologos] = useState<PsicologoListItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isCreating, setIsCreating] = useState(false);
+  const [isUpdating, setIsUpdating] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -102,6 +109,7 @@ export const usePsicologo = (): UsePsicologoReturn => {
       });
 
       if (!response.ok) {
+        handleUnauthorized(response);
         const errorData = await response.json().catch(() => ({}));
         setError(errorData.error || "Error al crear el psicólogo");
         return false;
@@ -116,6 +124,58 @@ export const usePsicologo = (): UsePsicologoReturn => {
       return false;
     } finally {
       setIsCreating(false);
+    }
+  };
+
+  const updatePsicologo = async (
+    id: string,
+    data: UpdatePsicologoRequest,
+  ): Promise<boolean> => {
+    setIsUpdating(true);
+    setError(null);
+
+    try {
+      const token = localStorage.getItem("token");
+      const payload: UpdatePsicologoRequest = {
+        nombre: data.nombre,
+        primer_apellido: data.primer_apellido,
+        segundo_apellido: data.segundo_apellido,
+        documento: data.documento,
+        especialidad: data.especialidad,
+        colegiatura: data.colegiatura,
+        ...(data.password ? { password: data.password } : {}),
+      };
+      const response = await fetch(
+        `${BASE_URL}/psicologos/${encodeURIComponent(id)}`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token && { Authorization: `Bearer ${token}` }),
+          },
+          body: JSON.stringify(payload),
+        },
+      );
+
+      if (!response.ok) {
+        handleUnauthorized(response);
+        const errorData = await response.json().catch(() => ({}));
+        setError(errorData.error || "Error al actualizar el psicólogo");
+        if (response.status === 404) {
+          setPsicologos((prev) => prev.filter((p) => p.id !== id));
+        }
+        return false;
+      }
+
+      await fetchPsicologos();
+      return true;
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Error al actualizar el psicólogo",
+      );
+      return false;
+    } finally {
+      setIsUpdating(false);
     }
   };
 
@@ -166,10 +226,12 @@ export const usePsicologo = (): UsePsicologoReturn => {
     psicologos,
     isLoading,
     isCreating,
+    isUpdating,
     isDeleting,
     error,
     clearError: () => setError(null),
     createPsicologo,
+    updatePsicologo,
     deletePsicologo,
     refetch: fetchPsicologos,
   };

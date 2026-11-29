@@ -5,8 +5,10 @@ import type { CreatePsicologoRequest } from "@/types/psicologo";
 
 interface PsicologoFormProps {
   open: boolean;
+  isEditMode: boolean;
   formData: CreatePsicologoRequest;
-  isCreating: boolean;
+  isSubmitting: boolean;
+  error?: string | null;
   onInputChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onSubmit: (e: React.FormEvent) => void;
   onCancel: () => void;
@@ -14,8 +16,10 @@ interface PsicologoFormProps {
 
 export function PsicologoForm({
   open,
+  isEditMode,
   formData,
-  isCreating,
+  isSubmitting,
+  error,
   onInputChange,
   onSubmit,
   onCancel,
@@ -35,8 +39,11 @@ export function PsicologoForm({
     }
   }, [open]);
 
+  const documentoInvalido =
+    formData.documento.length > 0 && !/^\d{8}$/.test(formData.documento.trim());
   const passwordTooShort =
     formData.password.length > 0 && formData.password.length < 8;
+  const submitDisabled = isSubmitting || passwordTooShort || documentoInvalido;
 
   return (
     <dialog
@@ -47,7 +54,7 @@ export function PsicologoForm({
       <div className="bg-white rounded-lg shadow-xl border border-(--border-color-light) p-6">
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-semibold text-(--text-primary)">
-            Nuevo Psicólogo
+            {isEditMode ? "Editar Psicólogo" : "Nuevo Psicólogo"}
           </h2>
           <button
             type="button"
@@ -71,6 +78,27 @@ export function PsicologoForm({
           </button>
         </div>
 
+        {open && error && (
+          <div className="flex items-center gap-2 bg-(--danger-light) border border-(--danger-border) text-(--danger) px-4 py-3 rounded-md mb-4 text-sm">
+            <svg
+              aria-hidden="true"
+              className="w-4 h-4 shrink-0"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+              viewBox="0 0 24 24"
+            >
+              <circle cx="12" cy="12" r="10" />
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M12 8v4m0 4h.01"
+              />
+            </svg>
+            {error}
+          </div>
+        )}
+
         <form onSubmit={onSubmit} className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
@@ -84,11 +112,18 @@ export function PsicologoForm({
                 type="text"
                 id="documento"
                 name="documento"
+                inputMode="numeric"
+                maxLength={8}
                 value={formData.documento}
                 onChange={onInputChange}
                 required
                 className="w-full px-3 py-2 border border-(--border-color) rounded-md text-sm focus:ring-1 focus:ring-(--primary) focus:border-(--primary) outline-none transition-colors"
               />
+              {documentoInvalido && (
+                <p className="text-xs mt-1 text-(--danger)">
+                  El DNI debe tener exactamente 8 dígitos numéricos.
+                </p>
+              )}
             </div>
 
             <div>
@@ -186,7 +221,7 @@ export function PsicologoForm({
                 htmlFor="password"
                 className="block text-sm font-medium text-(--text-primary) mb-1"
               >
-                Contraseña *
+                {isEditMode ? "Nueva Contraseña (opcional)" : "Contraseña *"}
               </label>
               <div className="relative">
                 <input
@@ -195,8 +230,13 @@ export function PsicologoForm({
                   name="password"
                   value={formData.password}
                   onChange={onInputChange}
-                  required
+                  required={!isEditMode}
                   minLength={8}
+                  placeholder={
+                    isEditMode
+                      ? "Dejar en blanco para mantener la actual"
+                      : undefined
+                  }
                   autoComplete="new-password"
                   className="w-full px-3 py-2 pr-10 border border-(--border-color) rounded-md text-sm focus:ring-1 focus:ring-(--primary) focus:border-(--primary) outline-none transition-colors"
                 />
@@ -252,7 +292,9 @@ export function PsicologoForm({
                 </p>
               )}
               <p className="text-xs mt-1 text-(--text-tertiary)">
-                El administrador define la contraseña inicial del psicólogo.
+                {isEditMode
+                  ? "Déjala en blanco para mantener la contraseña actual. Si ingresas una nueva, se cerrará su sesión activa."
+                  : "El administrador define la contraseña inicial del psicólogo."}
               </p>
             </div>
           </div>
@@ -267,14 +309,20 @@ export function PsicologoForm({
             </button>
             <button
               type="submit"
-              disabled={isCreating || passwordTooShort}
+              disabled={submitDisabled}
               className={`px-4 py-2 rounded-md text-white transition-colors text-sm font-medium ${
-                isCreating || passwordTooShort
+                submitDisabled
                   ? "bg-(--neutral-400) cursor-not-allowed"
                   : "bg-(--primary) hover:bg-(--primary-dark) cursor-pointer"
               }`}
             >
-              {isCreating ? "Creando..." : "Crear Psicólogo"}
+              {isSubmitting
+                ? isEditMode
+                  ? "Guardando..."
+                  : "Creando..."
+                : isEditMode
+                  ? "Guardar Cambios"
+                  : "Crear Psicólogo"}
             </button>
           </div>
         </form>
