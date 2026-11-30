@@ -23,6 +23,7 @@ export const PSICOLOGO = {
   nombre: "Pablo",
   primer_apellido: "Psico",
   segundo_apellido: "Prueba",
+  colegiatura: "CPP-1234",
 };
 
 // Solid-color PNG as a base64 data URL, like the images the app stores.
@@ -78,9 +79,9 @@ export const login = async (api, documento, password) => {
 export const crearPsicologo = async (api, token, psicologo) => {
   const id = randomUUID();
   await call(api, "POST", `/psicologos/${id}`, token, {
-    ...psicologo,
     especialidad: "Clínica",
-    colegiatura: "CPP-123",
+    colegiatura: `CPP-${psicologo.documento.slice(-4)}`,
+    ...psicologo,
   });
   return id;
 };

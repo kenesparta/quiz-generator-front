@@ -495,7 +495,7 @@ test.describe("Flujos principales", () => {
     await withToken(context, adminToken);
     const dialogo = page.getByRole("dialog");
 
-    await test.step("valida DNI de 8 dígitos y conflicto de DNI duplicado en el modal de edición", async () => {
+    await test.step("valida DNI de 8 dígitos y conflictos de DNI y colegiatura duplicados en el modal de edición", async () => {
       await page.goto("/admin/dashboard/psicologo");
       const filaLucia = page
         .getByRole("row")
@@ -525,6 +525,22 @@ test.describe("Flujos principales", () => {
         dialogo.getByText("Ya existe un registro con ese id o documento"),
       ).toBeVisible();
       await captura(page, "Conflicto de DNI duplicado al editar psicólogo");
+
+      // Colegiatura que ya pertenece al psicólogo sembrado -> 409 en la API
+      await dialogo
+        .getByLabel("Documento *", { exact: true })
+        .fill(lucia.documento);
+      await dialogo
+        .getByLabel("Colegiatura *", { exact: true })
+        .fill(seed.psicologo.colegiatura);
+      await dialogo.getByRole("button", { name: "Guardar Cambios" }).click();
+      await expect(
+        dialogo.getByText("Ya existe un psicologo con esa colegiatura"),
+      ).toBeVisible();
+      await captura(
+        page,
+        "Conflicto de colegiatura duplicada al editar psicólogo",
+      );
     });
 
     await test.step("edita el perfil sin cambiar contraseña y conserva su sesión activa", async () => {
