@@ -293,10 +293,12 @@ test.describe("Flujos principales", () => {
       expect(await page.evaluate(() => window.__xss)).toBeUndefined();
     });
 
-    await test.step("el PDF contiene la pregunta sin el HTML", async () => {
+    await test.step("el PDF contiene la pregunta sin el HTML y la firma del psicólogo", async () => {
       const texto = await textoDelPdf(ruta);
       expect(texto).toContain("Pregunta segura");
       expect(texto).not.toContain("onerror");
+      expect(texto).toContain("Pablo Psico Prueba");
+      expect(texto).toContain("Colegiatura: CPP-1234");
     });
   });
 
@@ -367,7 +369,7 @@ test.describe("Flujos principales", () => {
       await page.goto("/admin/dashboard/psicologo");
       await filaElena.getByRole("button", { name: "Eliminar" }).click();
       await expect(dialogo).toContainText(
-        "Elena Eliminable Prueba (DNI 62223333)",
+        "Se eliminará a Elena Eliminable Prueba (DNI 62223333) de forma definitiva y se cerrará su sesión. En los informes de las revisiones que calificó permanecerán su nombre y su colegiatura.",
       );
       await captura(page, "Confirmación antes de eliminar");
       await dialogo.getByRole("button", { name: "Cancelar" }).click();

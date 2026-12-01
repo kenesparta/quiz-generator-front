@@ -248,7 +248,7 @@ export default function PsicologoPage() {
         title="Eliminar psicólogo"
         message={
           psicologoAEliminar
-            ? `Se eliminará a ${psicologoAEliminar.nombre} ${psicologoAEliminar.primer_apellido} ${psicologoAEliminar.segundo_apellido} (DNI ${psicologoAEliminar.documento}) de forma definitiva y se cerrará su sesión. Los informes de las revisiones que calificó ya no mostrarán su nombre ni su colegiatura.`
+            ? `Se eliminará a ${[psicologoAEliminar.nombre, psicologoAEliminar.primer_apellido, psicologoAEliminar.segundo_apellido].filter(Boolean).join(" ")} (DNI ${psicologoAEliminar.documento}) de forma definitiva y se cerrará su sesión. En los informes de las revisiones que calificó permanecerán su nombre y su colegiatura.`
             : ""
         }
         variant="danger"
