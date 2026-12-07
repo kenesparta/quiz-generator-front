@@ -191,7 +191,7 @@ export default function RevisionPage() {
             const isFinalized = revision.estado_revision === "finalizada";
             return (
               <div
-                key={revision.postulante_id}
+                key={revision.respuesta_id}
                 className="bg-white rounded-lg p-5 shadow-[0_1px_2px_rgba(0,0,0,0.06)] border border-(--border-color-light) hover:shadow-md transition-shadow"
               >
                 {/* Top row */}
@@ -217,7 +217,15 @@ export default function RevisionPage() {
                       <h3 className="font-semibold text-(--text-primary)">
                         {revision.nombre_evaluacion}
                       </h3>
-                      {getEstadoDot(revision.estado_revision)}
+                      <div className="flex items-center gap-3">
+                        {getEstadoDot(revision.estado_revision)}
+                        {revision.estado === "tiempo_excedido" && (
+                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-(--danger)">
+                            <span className="w-2 h-2 rounded-full bg-(--danger)" />
+                            Tiempo Excedido
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
                   <div className="flex gap-2">

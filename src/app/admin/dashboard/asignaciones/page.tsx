@@ -13,6 +13,7 @@ const estadoStyles: Record<string, { color: string; label: string }> = {
   creado: { color: "bg-(--warning)", label: "Creado" },
   en_proceso: { color: "bg-(--primary)", label: "En proceso" },
   finalizado: { color: "bg-(--success)", label: "Finalizado" },
+  tiempo_excedido: { color: "bg-(--danger)", label: "Tiempo Excedido" },
 };
 
 const formatEstado = (estado: string) =>

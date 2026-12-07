@@ -1,8 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { BASE_URL, handleUnauthorized } from "@/config/api";
 import type { EvaluationResponse } from "@/types/evaluacion";
+
+const esErrorTiempoExcedido = (mensaje: string | undefined) =>
+  typeof mensaje === "string" && mensaje.toLowerCase().includes("excedido");
 
 export const useRespuestaEvaluacion = (
   postulanteId: string | null,
@@ -14,6 +17,8 @@ export const useRespuestaEvaluacion = (
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [timeExceeded, setTimeExceeded] = useState(false);
+
   useEffect(() => {
     const loadEvaluation = async () => {
       try {
@@ -45,15 +50,16 @@ export const useRespuestaEvaluacion = (
 
         const data: EvaluationResponse = await response.json();
         setInitialResponses(data);
+        setTimeExceeded(data.estado === "tiempo_excedido");
 
         // Initialize responses with existing answers
-        const initialResponses: Record<string, string[]> = {};
+        const initialAnswers: Record<string, string[]> = {};
         data.evaluacion.examenes.forEach((exam) => {
           exam.preguntas.forEach((question) => {
-            initialResponses[question.id] = question.respuestas || [];
+            initialAnswers[question.id] = question.respuestas || [];
           });
         });
-        setResponses(initialResponses);
+        setResponses(initialAnswers);
       } catch (err) {
         setError(
           err instanceof Error ? err.message : "Error al cargar la evaluación",
@@ -65,6 +71,34 @@ export const useRespuestaEvaluacion = (
 
     void loadEvaluation();
   }, [postulanteId, revisionId]);
+
+  const markTimeExceeded = useCallback(async () => {
+    setTimeExceeded(true);
+    if (!revisionId) return;
+    try {
+      const token = localStorage.getItem("token");
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        ...(token && { Authorization: `Bearer ${token}` }),
+      };
+      const res = await fetch(`${BASE_URL}/respuestas/${revisionId}`, {
+        method: "GET",
+        headers,
+      });
+      if (res.ok) {
+        const data = (await res.json()) as EvaluationResponse;
+        if (data.estado === "en_proceso") {
+          await new Promise((resolve) => setTimeout(resolve, 350));
+          await fetch(`${BASE_URL}/respuestas/${revisionId}`, {
+            method: "GET",
+            headers,
+          });
+        }
+      }
+    } catch {
+      // El backend también vence las hojas en segundo plano y en el siguiente acceso.
+    }
+  }, [revisionId]);
 
   const updateResponse = async (
     _postulanteId: string | null,
@@ -101,7 +135,17 @@ export const useRespuestaEvaluacion = (
 
       handleUnauthorized(apiResponse);
       if (!apiResponse.ok) {
-        setError(`Error ${apiResponse.status}: ${apiResponse.statusText}`);
+        const body = (await apiResponse.json().catch(() => ({}))) as {
+          error?: string;
+        };
+        if (apiResponse.status === 409 && esErrorTiempoExcedido(body.error)) {
+          setTimeExceeded(true);
+          return;
+        }
+        setError(
+          body.error ||
+            `Error ${apiResponse.status}: ${apiResponse.statusText}`,
+        );
         return;
       }
 
@@ -144,10 +188,19 @@ export const useRespuestaEvaluacion = (
 
       handleUnauthorized(response);
       if (!response.ok) {
-        const errorMsg = `Error ${response.status}: ${response.statusText}`;
+        const body = (await response.json().catch(() => ({}))) as {
+          error?: string;
+        };
+        if (response.status === 409 && esErrorTiempoExcedido(body.error)) {
+          setTimeExceeded(true);
+          return "tiempo_excedido" as const;
+        }
+        const errorMsg =
+          body.error || `Error ${response.status}: ${response.statusText}`;
         setError(errorMsg);
         throw new Error(errorMsg);
       }
+      return "finalizado" as const;
     } finally {
       setSubmitting(false);
     }
@@ -159,6 +212,8 @@ export const useRespuestaEvaluacion = (
     loading,
     error,
     submitting,
+    timeExceeded,
+    markTimeExceeded,
     updateResponse,
     submitEvaluation,
   };

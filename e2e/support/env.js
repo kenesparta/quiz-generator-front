@@ -16,6 +16,7 @@ export const BACKEND_DIR = path.resolve(
 // Logs, generated backend config and seed data of the current run.
 export const RUN_DIR = path.join(E2E_DIR, ".run");
 export const SEED_FILE = path.join(RUN_DIR, "seed.json");
+export const MONGO_RUN_FILE = path.join(RUN_DIR, "mongo.json");
 
 // The backend's CORS only accepts http://localhost:3000, so the frontend
 // port is fixed. The API port is baked into the frontend build.

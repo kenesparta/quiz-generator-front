@@ -15,10 +15,11 @@ interface RevisionItemResponse {
   respuesta_id: string;
   nombre_evaluacion: string;
   descripcion_evaluacion: string;
+  estado?: string;
   estado_revision: "sin_iniciar" | "en_proceso" | "finalizada";
   postulante_id: string;
   _links: {
-    revisar: { href: string; method: string };
+    revisar?: { href: string; method: string };
     postulante: { href: string; method: string };
     self: { href: string; method: string };
     respuesta: { href: string; method: string };
@@ -36,6 +37,7 @@ export interface RevisionItem {
   respuesta_id: string;
   nombre_evaluacion: string;
   descripcion_evaluacion: string;
+  estado?: string;
   estado_revision: "sin_iniciar" | "en_proceso" | "finalizada";
   postulante_id: string;
   postulante?: PostulanteData;
@@ -109,6 +111,7 @@ export const useRevision = (): UseRevisionReturn => {
             respuesta_id: item.respuesta_id,
             nombre_evaluacion: item.nombre_evaluacion,
             descripcion_evaluacion: item.descripcion_evaluacion,
+            estado: item.estado,
             estado_revision: item.estado_revision,
             postulante_id: item.postulante_id,
             postulante: postulante || undefined,

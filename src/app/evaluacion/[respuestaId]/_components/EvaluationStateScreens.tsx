@@ -104,3 +104,47 @@ export function SubmittedScreen() {
     </div>
   );
 }
+
+export function TimeExceededScreen() {
+  const router = useRouter();
+
+  return (
+    <div className="min-h-screen bg-(--page-bg) flex items-center justify-center">
+      <div className="bg-white rounded-lg p-8 max-w-md w-full mx-4 shadow-[0_1px_2px_rgba(0,0,0,0.06)] border border-(--border-color-light)">
+        <div className="text-center">
+          <div className="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-(--danger-light) mb-4">
+            <svg
+              aria-hidden="true"
+              className="h-6 w-6 text-(--danger)"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+            >
+              <circle cx="12" cy="12" r="9" strokeWidth={2} />
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M12 7v5l3 3"
+              />
+            </svg>
+          </div>
+          <h3 className="text-lg font-semibold text-(--text-primary) mb-2">
+            Tiempo Excedido
+          </h3>
+          <p className="text-(--text-secondary) text-sm mb-6">
+            El tiempo máximo de 4 horas para esta evaluación ha finalizado. Tus
+            respuestas registradas hasta ese momento han sido guardadas.
+          </p>
+          <button
+            type="button"
+            onClick={() => router.push("/evaluacion")}
+            className="bg-(--primary) text-white px-6 py-2.5 rounded-md hover:bg-(--primary-dark) transition-colors text-sm font-medium cursor-pointer"
+          >
+            Volver a mis evaluaciones
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

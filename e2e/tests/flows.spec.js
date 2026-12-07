@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { ADMIN, API_URL } from "../support/env.js";
 import {
   apiRequests,
@@ -7,6 +8,7 @@ import {
   test,
   withToken,
 } from "../support/fixtures.js";
+import { actualizarFechaInicioRespuesta } from "../support/mongo.js";
 import { textoDelPdf } from "../support/pdf.js";
 import { crearPsicologo, login } from "../support/seed.js";
 
@@ -620,6 +622,206 @@ test.describe("Flujos principales", () => {
       expect(sesionAnterior.status()).toBe(401);
       expect(loginViejo.status()).toBe(401);
       expect(loginNuevo.status()).toBe(200);
+    });
+  });
+
+  test("al agotarse las 4 horas la evaluación pasa a Tiempo Excedido en el postulante, asignaciones, revisión e informe PDF", async ({
+    page,
+    context,
+    api,
+    adminToken,
+    psychologistToken,
+    seed,
+  }, testInfo) => {
+    const conToken = (token) => ({
+      headers: { Authorization: `Bearer ${token}` },
+    });
+
+    const diegoId = randomUUID();
+    const diego = {
+      documento: "82345678",
+      password: "5678",
+      nombre: "Diego",
+      primer_apellido: "Vencido",
+      segundo_apellido: "Prueba",
+    };
+
+    const sofiaId = randomUUID();
+    const sofia = {
+      documento: "83456789",
+      password: "6789",
+      nombre: "Sofía",
+      primer_apellido: "Cronómetro",
+      segundo_apellido: "Prueba",
+    };
+
+    let respuestaDiegoId = "";
+    let respuestaSofiaId = "";
+
+    await test.step("asigna la evaluación a dos postulantes de prueba", async () => {
+      for (const [id, candidato] of [
+        [diegoId, diego],
+        [sofiaId, sofia],
+      ]) {
+        const { password: _pw, ...datos } = candidato;
+        const alta = await api.post(`/postulantes/${id}`, {
+          ...conToken(adminToken),
+          data: {
+            ...datos,
+            fecha_nacimiento: "1993-04-15",
+            grado_instruccion: "superior",
+            genero: "masculino",
+          },
+        });
+        expect(alta.status()).toBe(201);
+      }
+
+      const asigDiego = await api.post(
+        `/evaluaciones/${seed.evaluacionId}/respuestas`,
+        {
+          ...conToken(adminToken),
+          data: { postulante_id: diegoId },
+        },
+      );
+      expect(asigDiego.status()).toBe(201);
+      respuestaDiegoId = (await asigDiego.json()).id;
+
+      const asigSofia = await api.post(
+        `/evaluaciones/${seed.evaluacionId}/respuestas`,
+        {
+          ...conToken(adminToken),
+          data: { postulante_id: sofiaId },
+        },
+      );
+      expect(asigSofia.status()).toBe(201);
+      respuestaSofiaId = (await asigSofia.json()).id;
+    });
+
+    await test.step("el postulante responde una pregunta en plazo y al vencer las 4 horas ve Tiempo Excedido", async () => {
+      await page.goto("/login");
+      await page.getByLabel("DNI").fill(diego.documento);
+      await page.getByLabel("Contraseña").fill(diego.password);
+      await page
+        .getByRole("button", { name: "Comenzar la Evaluación" })
+        .click();
+      await expect(page).toHaveURL("/evaluacion");
+
+      await page.getByRole("button", { name: "Iniciar" }).click();
+      await expect(page).toHaveURL(`/evaluacion/${respuestaDiegoId}`);
+
+      await page.getByRole("radio", { name: "Uno" }).click();
+      await expect(page.getByRole("radio", { name: "Uno" })).toBeChecked();
+
+      // Adelantamos el reloj de inicio a más de 4 horas atrás.
+      actualizarFechaInicioRespuesta(
+        respuestaDiegoId,
+        "2020-01-01T10:00:00.000000-05:00",
+      );
+
+      // Intentar enviar otra respuesta recibe 409 y muestra la pantalla Tiempo Excedido.
+      await page.getByPlaceholder("Escriba su respuesta aquí...").fill("10");
+      await expect(
+        page.getByRole("heading", { name: "Tiempo Excedido" }),
+      ).toBeVisible();
+      await captura(
+        page,
+        "Pantalla Tiempo Excedido tras contestar fuera de plazo",
+      );
+
+      // Sale del listado pendiente del postulante y abrir la URL directa mantiene Tiempo Excedido.
+      await page
+        .getByRole("button", { name: "Volver a mis evaluaciones" })
+        .click();
+      await expect(page).toHaveURL("/evaluacion");
+      await expect(
+        page.getByRole("heading", { name: "No hay evaluaciones disponibles" }),
+      ).toBeVisible();
+
+      await page.goto(`/evaluacion/${respuestaDiegoId}`);
+      await expect(
+        page.getByRole("heading", { name: "Tiempo Excedido" }),
+      ).toBeVisible();
+    });
+
+    await test.step("cuando el cronómetro en vivo alcanza las 04:00:00 pasa solo a Tiempo Excedido", async () => {
+      const tokenSofia = await login(api, sofia.documento, sofia.password);
+      const inicio = await api.patch(`/respuestas/${respuestaSofiaId}/estado`, {
+        ...conToken(tokenSofia),
+        data: { accion: "empezar" },
+      });
+      expect(inicio.status()).toBe(200);
+
+      // Faltan ~2 segundos para cumplir las 4 horas.
+      const casiCuatroHorasAtras = new Date(
+        Date.now() - (4 * 3600 - 2) * 1000,
+      ).toISOString();
+      actualizarFechaInicioRespuesta(respuestaSofiaId, casiCuatroHorasAtras);
+
+      await page.evaluate((t) => localStorage.setItem("token", t), tokenSofia);
+      await page.goto(`/evaluacion/${respuestaSofiaId}`);
+      await expect(
+        page.getByRole("heading", { name: "Tiempo Excedido" }),
+      ).toBeVisible({ timeout: 10_000 });
+      await captura(page, "Transición automática del cronómetro a las 4 horas");
+    });
+
+    await test.step("Asignaciones y Revisión muestran Tiempo Excedido y el psicólogo califica e imprime el PDF con 4h 0m 0s", async () => {
+      await withToken(context, psychologistToken);
+      await page.evaluate(
+        (t) => localStorage.setItem("token", t),
+        psychologistToken,
+      );
+
+      await page.goto("/admin/dashboard/asignaciones");
+      const filaDiego = page
+        .getByRole("row")
+        .filter({ hasText: "Diego Vencido Prueba" });
+      await expect(filaDiego).toContainText("Tiempo Excedido");
+      await captura(page, "Asignaciones con etiqueta Tiempo Excedido");
+
+      await page.goto("/admin/dashboard/revision");
+      await page
+        .getByPlaceholder("Buscar por evaluación, postulante o documento...")
+        .fill(diego.documento);
+      await expect(page.getByText("Diego Vencido Prueba")).toBeVisible();
+      await expect(page.getByText("Tiempo Excedido")).toBeVisible();
+      await captura(page, "Listado de revisiones con Tiempo Excedido");
+
+      await page.getByRole("link", { name: "Revisar" }).first().click();
+      await expect(page).toHaveURL(
+        `/admin/dashboard/revision/${respuestaDiegoId}/${diegoId}`,
+      );
+      await page.getByRole("button", { name: "No Apto", exact: true }).click();
+      await page.getByRole("button", { name: "Finalizar" }).click();
+      await page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Finalizar" })
+        .click();
+      await page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Aceptar" })
+        .click();
+      await expect(page).toHaveURL("/admin/dashboard/revision");
+
+      await page
+        .getByPlaceholder("Buscar por evaluación, postulante o documento...")
+        .fill(diego.documento);
+      const rutaPdf = testInfo.outputPath("informe-tiempo-excedido.pdf");
+      const descarga = page.waitForEvent("download");
+      await page
+        .getByRole("button", { name: "Generar Informe" })
+        .first()
+        .click();
+      await (await descarga).saveAs(rutaPdf);
+      await testInfo.attach("Informe PDF de evaluación con Tiempo Excedido", {
+        path: rutaPdf,
+        contentType: "application/pdf",
+      });
+
+      const texto = await textoDelPdf(rutaPdf);
+      expect(texto).toContain("Diego Vencido Prueba");
+      expect(texto).toContain("NO APTO");
+      expect(texto).toContain("4h 0m 0s");
     });
   });
 });

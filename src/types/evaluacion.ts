@@ -1,5 +1,12 @@
+export type EstadoEvaluacionRespuesta =
+  | "creado"
+  | "en_proceso"
+  | "finalizado"
+  | "tiempo_excedido";
+
 export interface EvaluationResponse {
   id: string;
+  estado?: EstadoEvaluacionRespuesta;
   fecha_tiempo_inicio: string;
   fecha_tiempo_transcurrido: number;
   fecha_tiempo_fin: string;

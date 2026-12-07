@@ -63,6 +63,14 @@ export function EvaluacionCard({
             >
               Completado
             </button>
+          ) : estado === "tiempo_excedido" ? (
+            <button
+              type="button"
+              disabled
+              className="px-4 py-2 bg-(--danger-light) text-(--danger) rounded-md cursor-not-allowed text-sm font-medium"
+            >
+              Tiempo Excedido
+            </button>
           ) : estado === "en_proceso" ? (
             <button
               type="button"

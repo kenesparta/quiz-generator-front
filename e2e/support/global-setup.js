@@ -21,6 +21,7 @@ import {
   API_URL,
   BACKEND_DIR,
   MONGO,
+  MONGO_RUN_FILE,
   REDIS,
   RUN_DIR,
   SEED_FILE,
@@ -269,6 +270,10 @@ export default async function globalSetup() {
     const seed = await seedData(api);
     await api.dispose();
     writeFileSync(SEED_FILE, JSON.stringify(seed, null, 2));
+    writeFileSync(
+      MONGO_RUN_FILE,
+      JSON.stringify({ password: mongoPassword }, null, 2),
+    );
     log("Entorno listo.");
   } catch (error) {
     await teardown();

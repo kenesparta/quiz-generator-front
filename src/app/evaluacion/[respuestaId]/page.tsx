@@ -12,9 +12,12 @@ import {
   LoadingScreen,
   NoDataScreen,
   SubmittedScreen,
+  TimeExceededScreen,
 } from "./_components/EvaluationStateScreens";
 import { useConfirmDialog } from "./_hooks/useConfirmDialog";
 import { getTotalAnswered, getTotalQuestions } from "./_utils/progress";
+
+const LIMITE_EVALUACION_MS = 4 * 60 * 60 * 1000;
 
 interface PageProps {
   params: Promise<{
@@ -41,6 +44,8 @@ export default function EvaluationPage({ params }: PageProps) {
     loading,
     error,
     submitting,
+    timeExceeded,
+    markTimeExceeded,
     updateResponse,
     submitEvaluation,
   } = useRespuestaEvaluacion(postulanteId, respuestaId);
@@ -55,24 +60,55 @@ export default function EvaluationPage({ params }: PageProps) {
   }, []);
 
   useEffect(() => {
-    if (initialResponses?.fecha_tiempo_transcurrido) {
+    if (typeof initialResponses?.fecha_tiempo_transcurrido === "number") {
       setElapsedTime(initialResponses.fecha_tiempo_transcurrido * 1000);
     }
   }, [initialResponses]);
 
+  const estaActiva =
+    Boolean(initialResponses) &&
+    initialResponses?.estado !== "finalizado" &&
+    initialResponses?.estado !== "tiempo_excedido" &&
+    !submitted &&
+    !timeExceeded;
+
   useEffect(() => {
+    if (!estaActiva) return;
+
+    const baseElapsedMs =
+      (initialResponses?.fecha_tiempo_transcurrido ?? 0) * 1000;
+    if (baseElapsedMs >= LIMITE_EVALUACION_MS) {
+      setElapsedTime(LIMITE_EVALUACION_MS);
+      void markTimeExceeded();
+      return;
+    }
+
+    const inicioReferenciaMs = Date.now() - baseElapsedMs;
     const interval = setInterval(() => {
-      setElapsedTime((prev) => prev + 1000);
+      const actual = Date.now() - inicioReferenciaMs;
+      if (actual >= LIMITE_EVALUACION_MS) {
+        setElapsedTime(LIMITE_EVALUACION_MS);
+        clearInterval(interval);
+        void markTimeExceeded();
+        return;
+      }
+      setElapsedTime(actual);
     }, 1000);
 
     return () => clearInterval(interval);
-  }, []);
+  }, [
+    estaActiva,
+    initialResponses?.fecha_tiempo_transcurrido,
+    markTimeExceeded,
+  ]);
 
   const doSubmit = async () => {
     closeDialog();
     try {
-      await submitEvaluation(postulanteId);
-      setSubmitted(true);
+      const resultado = await submitEvaluation(postulanteId);
+      if (resultado === "finalizado") {
+        setSubmitted(true);
+      }
     } catch {
       openDialog({
         title: "Error",
@@ -111,9 +147,14 @@ export default function EvaluationPage({ params }: PageProps) {
   };
 
   if (loading || postulanteLoading) return <LoadingScreen />;
+  if (timeExceeded || initialResponses?.estado === "tiempo_excedido") {
+    return <TimeExceededScreen />;
+  }
   if (error) return <ErrorScreen error={error} />;
   if (!initialResponses) return <NoDataScreen />;
-  if (submitted) return <SubmittedScreen />;
+  if (submitted || initialResponses.estado === "finalizado") {
+    return <SubmittedScreen />;
+  }
 
   const currentExam = selectedExamId
     ? initialResponses.evaluacion.examenes.find((e) => e.id === selectedExamId)
